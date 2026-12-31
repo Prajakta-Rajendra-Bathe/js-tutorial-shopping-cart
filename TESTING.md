@@ -9,12 +9,12 @@ The browser-test runtime is pinned as follows:
 
 ## Local commands
 
-Install and activate Node.js `24.24.0`, then verify it with `node --version`. From the repository root, run:
+Install and activate Node.js `24.24.0`, then verify it with `node --version` and npm `11.21.3` with `npm --version`. From the repository root, run:
 
 ```text
 npm ci
-npx playwright install chromium
-npx playwright test
+npm run test:install
+npm test
 ```
 
-The browser install command uses the Chromium revision associated with the locked Playwright version. The browser test suite is not part of this version-pinning task; `npx playwright test` becomes runnable when the real-app tests are implemented.
+`test:install` installs the Chromium revision associated with the locked Playwright version. `playwright.config.js` selects Chromium and the `tests` directory. The test command is configured; the real-app browser tests will be added in T7.
