@@ -1,66 +1,66 @@
 # Architecture Proposal: Shopping Cart Documentation Sync
 
-## Goal
+## Goal and scope
 
-Generate `docs/cart-guide.md` from documentation information stored in the application source, verify that the examples in that information match the running app, and detect when the generated guide is missing or out of date. This proposal does not change `requirements.md` or the cart's runtime behavior.
+Generate `docs/cart-guide.md` from structured documentation information embedded in `index.html`. The guide must make only behavior claims and limitation statements that have corresponding automated checks against the actual app. Preserve the existing cart behavior and all unrelated README content. This proposal does not change `requirements.md` or implement the design.
 
-## Source and generated guide
+## Documentation source and guide
 
-The application is a standalone page with inline cart logic in `index.html`. Keep a clearly marked, structured documentation block in that file. It will contain:
+Keep one uniquely marked, machine-readable documentation block in `index.html` (for example, an inert JSON data block). It contains stable example IDs, user actions, expected visible results, and the guide facts derived from those results. It is part of the application source, not a separate behavior-contract file.
 
-- The user-facing explanations and observed limitations to include in the guide.
-- Representative cart examples, each with setup/actions and expected visible results.
-- A stable identifier for each example so tests and generated guide sections can refer to it.
+The guide generator renders behavior statements from the structured example records using fixed templates. Do not include free-standing prose that asserts untested cart behavior. Every generated behavior claim or limitation must identify at least one example ID whose assertions support it. Non-behavioral headings and explanatory text may be fixed generator text.
 
-The documentation generator reads only this block and renders `docs/cart-guide.md` in a deterministic format. It must not rewrite other parts of `index.html` or `README.md`.
+The guide is limited to the following tested claims and limitations:
 
-The block is maintained alongside the app implementation, but it does not automatically infer prose from JavaScript. The executable examples below provide a check against the actual behavior.
+- Adding an item displays its name, price, quantity, line total, and cart total.
+- Adding another item with the exact same name increments its quantity and retains the original price, even if a different price is submitted.
+- Names differing only by case are treated as different items.
+- Direct quantity updates use the entered integer without validation; tests cover zero, a negative quantity, and an empty value and assert the resulting display.
+- Decreasing quantity and removing an item update the cart and totals, including the empty-cart total.
+- Item names are inserted as HTML rather than escaped text. A harmless markup-only test input verifies this behavior; tests must not execute a script payload.
 
-## Representative examples
+Each behavior statement must map to at least one example ID and its expected-result assertions in the source block. The generator includes statements with valid mappings. Automated browser tests run those examples against the actual app and fail if its results differ. CI must require both the browser tests and the guide freshness check to pass. Do not include statements without a mapped example.
 
-Include examples that cover the cart's key documented behaviors, such as:
+## Exercising the real app
 
-1. Add an item and verify its name, price, quantity, line total, and cart total.
-2. Add another item with the exact same name but a different price; verify that the quantity increases and the original stored price is retained.
-3. Change the quantity directly and verify the resulting line and cart totals.
-4. Decrease an item's quantity, remove it, and verify the empty-cart total.
+Automated behavior tests load the repository's actual `index.html` in a browser, start with a fresh page for each scenario, and interact with its real form, buttons, inputs, event handlers, and rendered DOM. Expected results come from the structured block in `index.html`; tests must not copy or reimplement cart logic in a test-only model.
 
-The examples should describe current behavior, including limitations. They must not imply new validation, pricing, or persistence behavior.
+The source block is test input, not proof by itself: changing an expected result or action must cause the test to execute that updated scenario against the app. A mismatch between expected and observed visible results fails the test. The browser test must run the app's actual inline script.
 
-## Commands and data flow
+## Generation, freshness, and README checks
 
-Provide a repeatable generator command, for example:
+Provide repeatable commands, for example:
 
-- `node scripts/cart-guide.js generate` reads the documentation block and writes only `docs/cart-guide.md`.
-- `node scripts/cart-guide.js check` renders the expected guide in memory and compares it with the committed guide. It succeeds if they match and fails with a clear missing/out-of-date message otherwise. Check mode must not modify files.
+- `node scripts/cart-guide.js generate` reads the source block and writes only `docs/cart-guide.md`.
+- `node scripts/cart-guide.js check` renders the expected guide in memory, compares it with `docs/cart-guide.md`, and verifies that `README.md` contains a link to `docs/cart-guide.md`. It does not modify files.
 
-The generator and check mode use the same rendering logic. Tests separately execute the examples from the source block against the actual app in a browser or DOM harness. They must not reimplement the cart behavior in a test-only model.
+Generation and check mode must fail with actionable errors if the source block is missing, duplicated, malformed, has duplicate example IDs, or contains a generated claim without a corresponding test example. The check must distinguish a missing guide, an outdated guide, and a missing README link. Tests cover each failure as well as a passing current guide/link, and verify that check mode leaves both the guide and README unchanged.
 
-## Tests and CI
+The generator never writes to `README.md`. Add the guide link after the guide and checks pass locally; preserve all other README content.
 
-Automated tests should verify that:
+## Test runtime and CI
 
-- Each documented example can be executed against the app and its visible results match the expected results in the source block.
-- The guide check passes when the generated guide matches.
-- The guide check fails when the guide is missing or differs from generated output.
-- Check mode does not repair or otherwise modify the guide.
+Use a pinned test runtime rather than floating `latest` versions:
 
-GitHub Actions should run the example tests and guide check on pull requests. A mismatch in app behavior, a failing test, or a stale/missing guide must fail the workflow.
+- Record one exact, supported Node.js LTS patch version in a repository version file. Local instructions and GitHub Actions must use that exact version.
+- Pin the browser-test package to an exact version in the dependency lockfile and use the browser revision installed for that locked package. Do not download an unpinned browser version.
+- Document the selected Node.js, browser-test package, and browser versions alongside the test command. Resolve and record the exact values before implementation; changes to them require an explicit update to the documentation and CI configuration.
 
-## README link
+GitHub Actions runs the real-app example tests and `cart-guide.js check` on pull requests. Fail the workflow on a scenario mismatch, malformed source block, missing or stale guide, or missing README link.
 
-After the guide can be generated and the tests and freshness check pass locally, add a link to `docs/cart-guide.md` in `README.md`. Add only the link; preserve unrelated README content.
+## What this design detects
 
-## What this approach detects
+- Tests detect when actual app results differ from the expected actions and observations represented in the source block.
+- Guide freshness checking detects a missing or stale generated guide relative to that block.
+- The README check detects a missing link to the guide.
+- Strict source-block validation detects absent, malformed, duplicated, or untestable guide data.
 
-- If app behavior produces different visible results for a documented example, its automated test fails.
-- If `docs/cart-guide.md` is missing or differs from the rendering of the source block, the freshness check fails.
-- If documentation information changes but the generated guide is not regenerated, the freshness check fails.
+This design does not infer behavior from arbitrary JavaScript. Its accuracy is bounded by the documented, tested scenarios: behavior outside them is not covered and must not be described in the guide until a corresponding app-level example is added.
 
-## Assumptions and limitations
+## Assumptions
 
-- A browser or DOM test harness will be available locally and in GitHub Actions to exercise the existing page. The specific test framework and dependency are implementation decisions.
-- Tests cover only the scenarios included in the source block. Changes to behavior outside those scenarios may not be detected.
-- When behavior intentionally changes, a person must update the descriptions and expected outcomes in the documentation block and regenerate the guide. A person must also add examples for newly documented cases.
-- The tests verify the examples' outcomes; they cannot prove that the prose is complete or that every relevant edge case has an example. Review is still needed for those omissions.
-- No application behavior, UI, or unrelated README content is in scope for the documentation-sync work.
+- The existing standalone `index.html` remains the runtime source of truth.
+- Browser automation can load and interact with that page in local development and GitHub Actions.
+- The source block can be added without changing cart runtime behavior.
+- Updating an intentional behavior requires updating its source example, expected result, tests, and generated guide together.
+- The existing DOM-injection risk remains deferred and must be clearly disclosed if the limitation is included in the guide.
