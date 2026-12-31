@@ -19,6 +19,10 @@
 
  After completing the tutorial try some of the stretch challenges. 
 
+ ## Shopping Cart Guide
+
+ [Read the shopping cart guide](docs/cart-guide.md)
+
  ## Stretch Challenges 
 
 Comming soon!
