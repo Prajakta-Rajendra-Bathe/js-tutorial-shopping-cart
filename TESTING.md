@@ -17,4 +17,4 @@ npm run test:install
 npm test
 ```
 
-`test:install` installs the Chromium revision associated with the locked Playwright version. `playwright.config.js` selects Chromium and the `tests` directory. The test command is configured; the real-app browser tests will be added in T7.
+`test:install` installs the Chromium revision associated with the locked Playwright version. `playwright.config.js` selects Chromium and the `tests` directory. The browser tests in `tests/cart-examples.spec.js` read the marked JSON examples from `index.html` and exercise each one against the actual page.
