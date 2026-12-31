@@ -10,6 +10,197 @@ const stableIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 class GuideError extends Error {}
 
+function money(value) {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue.toFixed(2) : null;
+}
+
+function itemLine(name, price, quantity) {
+  const total = money(Number(price) * quantity);
+  return total === null ? null : `${name} ${price} each x ${quantity} = ${total}`;
+}
+
+function matchesExpected(example, lines, total) {
+  return (
+    total !== null &&
+    JSON.stringify(example.expected.visibleItemLines) === JSON.stringify(lines) &&
+    example.expected.visibleCartTotal === total
+  );
+}
+
+const claimTypes = {
+  'item-add-displays-details': {
+    text: 'Adding an item displays its name, price, quantity, line total, and cart total.',
+    supports(example) {
+      if (example.actions.length !== 1 || example.actions[0].type !== 'submit-item') {
+        return false;
+      }
+      const { name, price } = example.actions[0];
+      return matchesExpected(example, [itemLine(name, price, 1)], money(price));
+    },
+  },
+  'duplicate-name-retains-first-price': {
+    text: 'Adding another item with the exact same name increments its quantity and retains the original price, even if a different price is submitted.',
+    supports(example) {
+      const [first, second] = example.actions;
+      if (
+        example.actions.length !== 2 ||
+        first.type !== 'submit-item' ||
+        second.type !== 'submit-item' ||
+        first.name !== second.name ||
+        first.price === second.price
+      ) {
+        return false;
+      }
+      const line = itemLine(first.name, first.price, 2);
+      return matchesExpected(example, [line], money(Number(first.price) * 2));
+    },
+  },
+  'case-variant-names-are-distinct': {
+    text: 'Names differing only by case are treated as different items.',
+    supports(example) {
+      const [first, second] = example.actions;
+      if (
+        example.actions.length !== 2 ||
+        first.type !== 'submit-item' ||
+        second.type !== 'submit-item' ||
+        first.name === second.name ||
+        first.name.toLowerCase() !== second.name.toLowerCase()
+      ) {
+        return false;
+      }
+      const lines = [
+        itemLine(first.name, first.price, 1),
+        itemLine(second.name, second.price, 1),
+      ];
+      return matchesExpected(example, lines, money(Number(first.price) + Number(second.price)));
+    },
+  },
+  'quantity-update-accepts-zero': {
+    text: 'Direct quantity updates accept zero; the item remains in the cart with a zero line total.',
+    supports(example) {
+      return supportsQuantityUpdate(example, '0', 0);
+    },
+  },
+  'quantity-update-accepts-negative': {
+    text: 'Direct quantity updates accept negative values and display the resulting negative line and cart totals.',
+    supports(example) {
+      const update = example.actions[1];
+      return (
+        update &&
+        update.type === 'update-quantity' &&
+        typeof update.value === 'string' &&
+        /^-\d+$/.test(update.value) &&
+        supportsQuantityUpdate(example, update.value, Number(update.value))
+      );
+    },
+  },
+  'erasing-quantity-before-blur-keeps-cart-unchanged': {
+    text: 'Typing a number into the blank quantity field, erasing it, and blurring leaves the displayed quantity and total unchanged.',
+    supports(example) {
+      const [submit, edit] = example.actions;
+      if (
+        example.actions.length !== 2 ||
+        submit.type !== 'submit-item' ||
+        edit.type !== 'edit-quantity-and-erase' ||
+        edit.itemIndex !== 0 ||
+        !/^\d+$/.test(edit.typedValue)
+      ) {
+        return false;
+      }
+      return matchesExpected(
+        example,
+        [itemLine(submit.name, submit.price, 1)],
+        money(submit.price),
+      );
+    },
+  },
+  'decrement-above-one-updates-quantity': {
+    text: 'Decrementing an item with quantity above one reduces its quantity and updates the total.',
+    supports(example) {
+      const [first, second, decrement] = example.actions;
+      if (
+        example.actions.length !== 3 ||
+        first.type !== 'submit-item' ||
+        second.type !== 'submit-item' ||
+        first.name !== second.name ||
+        first.price !== second.price ||
+        decrement.type !== 'click-item-button' ||
+        decrement.button !== 'decrement' ||
+        decrement.itemIndex !== 0
+      ) {
+        return false;
+      }
+      return matchesExpected(
+        example,
+        [itemLine(first.name, first.price, 1)],
+        money(first.price),
+      );
+    },
+  },
+  'decrement-at-one-removes-item': {
+    text: 'Decrementing an item at quantity one removes it, leaving an empty-cart total of 0.00.',
+    supports(example) {
+      const [submit, decrement] = example.actions;
+      return (
+        example.actions.length === 2 &&
+        submit.type === 'submit-item' &&
+        decrement.type === 'click-item-button' &&
+        decrement.button === 'decrement' &&
+        decrement.itemIndex === 0 &&
+        matchesExpected(example, [], '0.00')
+      );
+    },
+  },
+  'remove-item-updates-remaining-cart': {
+    text: 'Removing an item updates the remaining cart and total.',
+    supports(example) {
+      const [first, duplicate, remaining, remove] = example.actions;
+      if (
+        example.actions.length !== 4 ||
+        first.type !== 'submit-item' ||
+        duplicate.type !== 'submit-item' ||
+        first.name !== duplicate.name ||
+        remaining.type !== 'submit-item' ||
+        remaining.name === first.name ||
+        remove.type !== 'click-item-button' ||
+        remove.button !== 'remove' ||
+        remove.itemIndex !== 0
+      ) {
+        return false;
+      }
+      return matchesExpected(
+        example,
+        [itemLine(remaining.name, remaining.price, 1)],
+        money(remaining.price),
+      );
+    },
+  },
+  'item-name-renders-harmless-html': {
+    text: 'Item names are interpreted as HTML rather than escaped text.',
+    supports(example) {
+      const [submit] = example.actions;
+      const markup = submit && /^<em>([^<>]+)<\/em>$/.exec(submit.name);
+      const rendered = example.expected.renderedElements;
+      return (
+        example.actions.length === 1 &&
+        submit.type === 'submit-item' &&
+        markup !== null &&
+        Array.isArray(rendered) &&
+        rendered.length === 1 &&
+        rendered[0].itemIndex === 0 &&
+        rendered[0].tag === 'em' &&
+        rendered[0].text === markup[1] &&
+        matchesExpected(
+          example,
+          [itemLine(markup[1], submit.price, 1)],
+          money(submit.price),
+        )
+      );
+    },
+  },
+};
+
 function fail(message) {
   throw new GuideError(message);
 }
@@ -118,6 +309,12 @@ function validateAction(action, location) {
         fail(`${location}.value must be a string.`);
       }
       break;
+    case 'edit-quantity-and-erase':
+      requireIndex(action.itemIndex, `${location}.itemIndex`);
+      if (typeof action.typedValue !== 'string' || !/^\d+$/.test(action.typedValue)) {
+        fail(`${location}.typedValue must contain one or more digits.`);
+      }
+      break;
     case 'click-item-button':
       requireIndex(action.itemIndex, `${location}.itemIndex`);
       if (action.button !== 'decrement' && action.button !== 'remove') {
@@ -184,22 +381,32 @@ function validateData(data) {
     validateExpected(example.expected, `${location}.expected`);
   }
 
+  const examplesById = new Map(data.examples.map((example) => [example.id, example]));
   const factIds = new Set();
   for (const [index, fact] of data.guideFacts.entries()) {
     const location = `guideFacts[${index}]`;
     requireObject(fact, location);
+    const unsupportedFields = Object.keys(fact).filter(
+      (field) => !['id', 'claimType', 'exampleIds'].includes(field),
+    );
+    if (unsupportedFields.length > 0) {
+      fail(`${location}.${unsupportedFields[0]} is unsupported; guide claims use fixed claimType templates.`);
+    }
     requireId(fact.id, `${location}.id`);
     if (factIds.has(fact.id)) {
       fail(`Duplicate guide fact ID "${fact.id}".`);
     }
     factIds.add(fact.id);
 
-    requireString(fact.text, `${location}.text`);
-    if (/[\r\n]/.test(fact.text)) {
-      fail(`${location}.text must be a single line.`);
+    requireString(fact.claimType, `${location}.claimType`);
+    if (!Object.prototype.hasOwnProperty.call(claimTypes, fact.claimType)) {
+      fail(`${location}.claimType "${fact.claimType}" is unsupported.`);
     }
     if (!Array.isArray(fact.exampleIds) || fact.exampleIds.length === 0) {
       fail(`${location}.exampleIds must be a non-empty array.`);
+    }
+    if (fact.exampleIds.length !== 1) {
+      fail(`${location}.exampleIds must identify exactly one supporting example.`);
     }
 
     const referencedIds = new Set();
@@ -213,13 +420,20 @@ function validateData(data) {
       }
       referencedIds.add(exampleId);
     }
+
+    const example = examplesById.get(fact.exampleIds[0]);
+    if (!claimTypes[fact.claimType].supports(example)) {
+      fail(
+        `Guide fact "${fact.id}" claimType "${fact.claimType}" is not supported by example "${example.id}" actions and expected results.`,
+      );
+    }
   }
 }
 
 function renderGuide(data) {
   const facts = data.guideFacts.map((fact) => {
     const references = fact.exampleIds.map((id) => `\`${id}\``).join(', ');
-    return `- ${fact.text} (Examples: ${references})`;
+    return `- ${claimTypes[fact.claimType].text} (Examples: ${references})`;
   });
 
   return [
@@ -232,6 +446,22 @@ function renderGuide(data) {
     ...facts,
     '',
   ].join('\n');
+}
+
+function supportsQuantityUpdate(example, value, quantity) {
+  const [submit, update] = example.actions;
+  return (
+    example.actions.length === 2 &&
+    submit.type === 'submit-item' &&
+    update.type === 'update-quantity' &&
+    update.itemIndex === 0 &&
+    update.value === value &&
+    matchesExpected(
+      example,
+      [itemLine(submit.name, submit.price, quantity)],
+      money(Number(submit.price) * quantity),
+    )
+  );
 }
 
 function readOptionalFile(filePath, label) {

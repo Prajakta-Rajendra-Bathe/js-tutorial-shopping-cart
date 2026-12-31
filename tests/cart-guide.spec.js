@@ -20,7 +20,7 @@ const validData = {
   guideFacts: [
     {
       id: 'fact-one',
-      text: 'Adding A displays its price and total.',
+      claimType: 'item-add-displays-details',
       exampleIds: ['example-one'],
     },
   ],
@@ -108,6 +108,17 @@ test('check accepts a current guide and README link', async () => {
   });
 });
 
+test('generator renders a fixed claim template with its evidence reference', async () => {
+  await withFixture({}, async (root) => {
+    await generateGuide(root);
+    const guide = fs.readFileSync(path.join(root, 'docs', 'cart-guide.md'), 'utf8');
+    expect(guide).toContain(
+      '- Adding an item displays its name, price, quantity, line total, and cart total. (Examples: `example-one`)',
+    );
+    expect(guide).not.toContain('Adding A displays');
+  });
+});
+
 test('check reports a missing guide and does not create one', async () => {
   await withFixture({}, async (root) => {
     const result = runGenerator(root, 'check');
@@ -157,6 +168,26 @@ const factWithoutExamplesData = {
   ...validData,
   guideFacts: [{ ...validData.guideFacts[0], exampleIds: [] }],
 };
+const freeFormClaimData = {
+  ...validData,
+  guideFacts: [{ ...validData.guideFacts[0], text: 'An unsupported claim.' }],
+};
+const unsupportedClaimTypeData = {
+  ...validData,
+  guideFacts: [{ ...validData.guideFacts[0], claimType: 'free-form-claim' }],
+};
+const unsupportedEvidenceData = {
+  ...validData,
+  examples: [
+    {
+      ...validData.examples[0],
+      expected: {
+        visibleItemLines: ['A 1.00 each x 1 = 9.99'],
+        visibleCartTotal: '9.99',
+      },
+    },
+  ],
+};
 
 const invalidSources = [
   ['missing source block', '<html></html>', 'Missing <script id="cart-doc-examples">'],
@@ -189,6 +220,21 @@ const invalidSources = [
     'guide facts without examples',
     documentationBlock(factWithoutExamplesData),
     'guideFacts[0].exampleIds must be a non-empty array.',
+  ],
+  [
+    'free-form guide fact text',
+    documentationBlock(freeFormClaimData),
+    'guideFacts[0].text is unsupported; guide claims use fixed claimType templates.',
+  ],
+  [
+    'unsupported claim type',
+    documentationBlock(unsupportedClaimTypeData),
+    'guideFacts[0].claimType "free-form-claim" is unsupported.',
+  ],
+  [
+    'claim without matching expected results',
+    documentationBlock(unsupportedEvidenceData),
+    'is not supported by example "example-one" actions and expected results.',
   ],
 ];
 

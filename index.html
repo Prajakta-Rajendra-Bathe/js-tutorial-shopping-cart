@@ -67,11 +67,11 @@
             "id": "quantity-update-empty",
             "actions": [
               { "type": "submit-item", "name": "Lemon", "price": "2.50" },
-              { "type": "update-quantity", "itemIndex": 0, "value": "" }
+              { "type": "edit-quantity-and-erase", "itemIndex": 0, "typedValue": "1" }
             ],
             "expected": {
-              "visibleItemLines": ["Lemon 2.50 each x NaN = NaN"],
-              "visibleCartTotal": "NaN"
+              "visibleItemLines": ["Lemon 2.50 each x 1 = 2.50"],
+              "visibleCartTotal": "2.50"
             }
           },
           {
@@ -127,44 +127,52 @@
         "guideFacts": [
           {
             "id": "added-item-displays-line-and-cart-totals",
-            "text": "Adding an item displays its name, price, quantity, line total, and cart total.",
+            "claimType": "item-add-displays-details",
             "exampleIds": ["add-item-displays-line-and-total"]
           },
           {
             "id": "duplicate-exact-name-retains-original-price",
-            "text": "Adding an item with an exact name already in the cart increments its quantity and retains the original price, even when a different price is submitted.",
+            "claimType": "duplicate-name-retains-first-price",
             "exampleIds": ["duplicate-exact-name-retains-original-price"]
           },
           {
             "id": "item-names-are-case-sensitive",
-            "text": "Names differing only by case are treated as different items.",
+            "claimType": "case-variant-names-are-distinct",
             "exampleIds": ["item-names-are-case-sensitive"]
           },
           {
-            "id": "quantity-updates-accept-unvalidated-values",
-            "text": "Direct quantity updates accept zero and negative values; an empty value is displayed as NaN in the quantity and totals.",
-            "exampleIds": [
-              "quantity-update-zero",
-              "quantity-update-negative",
-              "quantity-update-empty"
-            ]
+            "id": "quantity-update-accepts-zero",
+            "claimType": "quantity-update-accepts-zero",
+            "exampleIds": ["quantity-update-zero"]
+          },
+          {
+            "id": "quantity-update-accepts-negative",
+            "claimType": "quantity-update-accepts-negative",
+            "exampleIds": ["quantity-update-negative"]
+          },
+          {
+            "id": "erasing-quantity-before-blur-keeps-cart-unchanged",
+            "claimType": "erasing-quantity-before-blur-keeps-cart-unchanged",
+            "exampleIds": ["quantity-update-empty"]
           },
           {
             "id": "decrement-updates-quantity-and-total",
-            "text": "Decrementing an item with quantity above one reduces its quantity and updates the total.",
+            "claimType": "decrement-above-one-updates-quantity",
             "exampleIds": ["decrement-updates-quantity-and-total"]
           },
           {
-            "id": "removing-items-updates-cart-and-totals",
-            "text": "Removing an item updates the remaining cart and total; decrementing an item at quantity one removes it, leaving an empty-cart total of 0.00.",
-            "exampleIds": [
-              "remove-item-updates-cart-total",
-              "decrement-to-zero-removes-item"
-            ]
+            "id": "decrement-at-one-removes-item",
+            "claimType": "decrement-at-one-removes-item",
+            "exampleIds": ["decrement-to-zero-removes-item"]
+          },
+          {
+            "id": "remove-item-updates-remaining-cart",
+            "claimType": "remove-item-updates-remaining-cart",
+            "exampleIds": ["remove-item-updates-cart-total"]
           },
           {
             "id": "item-names-are-interpreted-as-html",
-            "text": "Item names are interpreted as HTML rather than escaped text.",
+            "claimType": "item-name-renders-harmless-html",
             "exampleIds": ["item-name-renders-harmless-html"]
           }
         ]

@@ -41,12 +41,19 @@ async function performAction(page, action, exampleId) {
       const row = page.locator('#items > li').nth(action.itemIndex);
       const quantityInput = row.locator('input.update');
       await quantityInput.fill(action.value);
-      if (action.value === '') {
-        // A blank number input emits no change event when it is already empty.
-        await quantityInput.dispatchEvent('change');
-      } else {
-        await quantityInput.press('Tab');
+      await quantityInput.press('Tab');
+      break;
+    }
+    case 'edit-quantity-and-erase': {
+      const row = page.locator('#items > li').nth(action.itemIndex);
+      const quantityInput = row.locator('input.update');
+      await quantityInput.click();
+      await quantityInput.pressSequentially(action.typedValue);
+      for (let index = 0; index < action.typedValue.length; index += 1) {
+        await quantityInput.press('Backspace');
       }
+      await expect(quantityInput).toHaveValue('');
+      await quantityInput.press('Tab');
       break;
     }
     case 'click-item-button': {
