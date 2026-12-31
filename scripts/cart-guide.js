@@ -4,6 +4,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const sourcePath = path.join(root, 'index.html');
 const guidePath = path.join(root, 'docs', 'cart-guide.md');
+const readmePath = path.join(root, 'README.md');
 const blockId = 'cart-doc-examples';
 const stableIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -233,6 +234,47 @@ function renderGuide(data) {
   ].join('\n');
 }
 
+function readOptionalFile(filePath, label) {
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return null;
+    }
+    throw new GuideError(`Could not read ${label}: ${error.message}`);
+  }
+}
+
+function checkGuide(expectedContent) {
+  const failures = [];
+  const currentGuide = readOptionalFile(guidePath, 'docs/cart-guide.md');
+  const readme = readOptionalFile(readmePath, 'README.md');
+
+  if (currentGuide === null) {
+    failures.push('docs/cart-guide.md is missing. Run node scripts/cart-guide.js generate.');
+  } else if (currentGuide !== expectedContent) {
+    failures.push('docs/cart-guide.md is stale. Run node scripts/cart-guide.js generate.');
+  }
+
+  if (readme === null) {
+    failures.push('README.md is missing; restore it and add a link to docs/cart-guide.md.');
+  } else if (!hasGuideLink(readme)) {
+    failures.push('README.md does not link to docs/cart-guide.md. Add a Markdown link targeting docs/cart-guide.md.');
+  }
+
+  if (failures.length > 0) {
+    fail(`Check failed:\n${failures.map((failure) => `- ${failure}`).join('\n')}`);
+  }
+
+  console.log('Guide is current and README.md links to docs/cart-guide.md.');
+}
+
+function hasGuideLink(readme) {
+  const guideLinkPattern =
+    /(?<!\!)\[[^\]]+\]\(\s*<?(?:\.\/)?docs\/cart-guide\.md(?:#[^)\s>]*)?>?(?:\s+["'][^)]*["'])?\s*\)/i;
+  return guideLinkPattern.test(readme);
+}
+
 function writeGuide(content) {
   try {
     fs.mkdirSync(path.dirname(guidePath), { recursive: true });
@@ -243,14 +285,21 @@ function writeGuide(content) {
 }
 
 function main() {
-  if (process.argv[2] !== 'generate' || process.argv.length !== 3) {
-    fail('Usage: node scripts/cart-guide.js generate');
+  const command = process.argv[2];
+  if ((command !== 'generate' && command !== 'check') || process.argv.length !== 3) {
+    fail('Usage: node scripts/cart-guide.js <generate|check>');
   }
 
   const data = extractBlock(readSource());
   validateData(data);
-  writeGuide(renderGuide(data));
-  console.log('Generated docs/cart-guide.md.');
+  const expectedContent = renderGuide(data);
+
+  if (command === 'generate') {
+    writeGuide(expectedContent);
+    console.log('Generated docs/cart-guide.md.');
+  } else {
+    checkGuide(expectedContent);
+  }
 }
 
 try {
